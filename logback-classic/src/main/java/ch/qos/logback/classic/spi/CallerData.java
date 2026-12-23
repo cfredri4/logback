@@ -32,6 +32,8 @@ public class CallerData {
     private static final String LOG4J_CATEGORY = "org.apache.log4j.Category";
     private static final String SLF4J_BOUNDARY = "org.slf4j.Logger";
 
+    private static final StackWalker STACK_WALKER = StackWalker.getInstance(StackWalker.Option.SHOW_REFLECT_FRAMES);
+
     /**
      * When caller information is not available this constant is used for the line
      * number.
@@ -83,6 +85,25 @@ public class CallerData {
             callerDataArray[i] = steArray[found + i];
         }
         return callerDataArray;
+    }
+
+    /**
+     * Extract caller data from the current thread's stack.
+     *
+     * @param fqnOfInvokingClass fully qualified name of the logging framework boundary class
+     * @param maxDepth maximum number of caller frames to extract
+     * @param frameworkPackageList additional package prefixes considered part of the logging framework
+     * @return the caller data, or an empty array if no caller data could be extracted
+     */
+    public static StackTraceElement[] extractFromCurrentThread(String fqnOfInvokingClass, final int maxDepth,
+            List<String> frameworkPackageList) {
+        // Skip this method's frame, which is not present in the Throwable-based extraction.
+        return STACK_WALKER.walk(frames -> frames.skip(1)
+                .dropWhile(frame -> !isInFrameworkSpace(frame.getClassName(), fqnOfInvokingClass, frameworkPackageList))
+                .dropWhile(frame -> isInFrameworkSpace(frame.getClassName(), fqnOfInvokingClass, frameworkPackageList))
+                .limit(maxDepth)
+                .map(StackWalker.StackFrame::toStackTraceElement)
+                .toArray(StackTraceElement[]::new));
     }
 
     static boolean isInFrameworkSpace(String currentClass, String fqnOfInvokingClass,
